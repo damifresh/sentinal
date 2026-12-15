@@ -13,8 +13,9 @@ export const config = {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
   mode: process.env.SENTINEL_MODE || "devnet",
-  // LIVE PATH (QUOTE ONLY): devnet-only fetch of a real Jupiter quote for swaps.
-  // Never signs or sends a transaction in this demo build. Default false.
+  // LIVE PATH: devnet-only. When true, swaps fetch a real Jupiter v2 quote
+  // AND (with a funded key) sign + submit a real on-chain swap.
+  // Never active outside devnet (assertSafeMode throws).
   live: (process.env.SENTINEL_LIVE || "false").toLowerCase() === "true",
 };
 

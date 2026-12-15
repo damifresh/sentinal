@@ -1,8 +1,15 @@
 import { getWalletContext } from "./wallet.ts";
 import { planGoal } from "./planner.ts";
 import { evaluateAction } from "./policy.ts";
-import { getBalance, getPortfolio, transferSol, getTokenPrice, simulateSwap, liveQuote } from "./tools/solana.ts";
-import { config } from "./config.ts";
+import {
+  getBalance,
+  getPortfolio,
+  transferSol,
+  getTokenPrice,
+  simulateSwap,
+  executeDevnetSwap,
+} from "./tools/solana.ts";
+import { config, assertSafeMode } from "./config.ts";
 import type { Plan, ToolResult, AgentAction } from "./types.ts";
 
 export interface RunOptions {
@@ -22,31 +29,56 @@ export interface AgentReport {
   }>;
 }
 
+// Jupiter v2 mint map — reuse the same one from tools/solana.ts
+const MINT_MAP: Record<string, string> = {
+  SOL:  "So11111111111111111111111111111111111111112",
+  USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  USDT: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+  BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+  JUP:  "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+};
+
 async function executeAction(action: AgentAction): Promise<ToolResult> {
   switch (action.tool) {
     case "get_balance":
       return getBalance(action.params.address as string | undefined);
+
     case "get_portfolio":
       return getPortfolio(action.params.address as string | undefined);
+
     case "get_price":
       return getTokenPrice(String(action.params.symbol || "SOL"));
+
     case "transfer_sol":
       return transferSol(String(action.params.to), Number(action.params.amountSol));
-    case "swap":
-      // LIVE PATH GUARD: only fetch a real Jupiter quote when devnet + SENTINEL_LIVE.
-      // Swaps always require confirmation (enforced above). QUOTE ONLY — never sends.
-      if (config.live && config.mode === "devnet") {
-        return liveQuote(
-          String(action.params.from || "SOL"),
-          String(action.params.to || "USDC"),
-          Number(action.params.amount || 0)
-        );
+
+    case "swap": {
+      const from = String(action.params.from || "SOL").toUpperCase();
+      const to   = String(action.params.to   || "USDC").toUpperCase();
+      const amount = Number(action.params.amount || 0);
+      const program = String(action.params.program || "jupiter").toLowerCase();
+
+      // LIVE PATH: real devnet swap via Jupiter v2
+      // Hard-gated: devnet mode + live flag + policy allows it.
+      if (program === "jupiter" && config.mode === "devnet" && config.live) {
+        assertSafeMode(); // throws if mode != devnet (backstop)
+        const fromMint = MINT_MAP[from];
+        const toMint   = MINT_MAP[to];
+        if (fromMint && toMint) {
+          // SOL is 9-decimals; USDC is 6-decimals.
+          // amount is in SOL units (e.g. 0.1 = 100_000_000 lamports)
+          const amountRaw =
+            from === "SOL"
+              ? Math.round(amount * 1e9)
+              : Math.round(amount * 1e6);
+          return executeDevnetSwap(fromMint, toMint, amountRaw, 50);
+        }
       }
-      return simulateSwap(
-        String(action.params.from || "SOL"),
-        String(action.params.to || "USDC"),
-        Number(action.params.amount || 0)
-      );
+
+      // SIM PATH: no live mode or unsupported pair
+      return simulateSwap(from, to, amount);
+    }
+
     default:
       return { ok: false, tool: action.tool, message: `Unknown tool: ${action.tool}` };
   }
@@ -71,7 +103,7 @@ export async function runAgent(goal: string, options: RunOptions = {}): Promise<
     }
 
     if (decision.requiresConfirmation) {
-      const summary = `Action ${action.tool} (${decision.risk}) - ${decision.reasons.join(" ")}`;
+      const summary = `Action ${action.tool} [${decision.risk}] — ${decision.reasons.join(" ")}`;
       const confirmer = options.confirm || (async () => false);
       const ok = await confirmer(action, summary);
       if (!ok) {
@@ -105,13 +137,21 @@ export function formatReport(report: AgentReport): string {
   for (const [i, r] of report.results.entries()) {
     lines.push(`${i + 1}. ${r.action.tool} [${r.decision.risk}]`);
     lines.push(`   reason: ${r.action.reason}`);
-    lines.push(`   policy: ${r.decision.allowed ? "allowed" : "blocked"} - ${r.decision.reasons.join(" ")}`);
-    if (r.decision.allowed) lines.push(`   confirmation: ${r.decision.requiresConfirmation ? "required" : "not required"}`);
-    if (r.skipped) lines.push(`   result: SKIPPED - ${r.skipped}`);
+    lines.push(`   policy: ${r.decision.allowed ? "ALLOWED" : "BLOCKED"} — ${r.decision.reasons.join(" ")}`);
+    if (r.decision.allowed) {
+      lines.push(`   confirmation: ${r.decision.requiresConfirmation ? "required" : "not required"}`);
+    }
+    if (r.skipped) {
+      lines.push(`   result: SKIPPED — ${r.skipped}`);
+    }
     if (r.result) {
-      lines.push(`   result: ${r.result.ok ? "OK" : "ERROR"} - ${r.result.message}`);
-      if (r.result.txSignature) lines.push(`   tx: ${r.result.txSignature}`);
+      lines.push(`   result: ${r.result.ok ? "OK" : "ERROR"} — ${r.result.message}`);
+      if (r.result.txSignature) {
+        lines.push(`   tx signature: ${r.result.txSignature}`);
+        lines.push(`   explorer:     https://explorer.solana.com/tx/${r.result.txSignature}?cluster=devnet`);
+      }
     }
   }
+  lines.push("");
   return lines.join("\n");
 }

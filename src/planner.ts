@@ -46,8 +46,13 @@ function ruleBasedPlan(goal: string): Plan {
     actions.push({
       id: uid(),
       tool: "swap",
-      reason: "User asked for a swap/trade; demo produces a policy-gated simulated quote.",
-      params: { from: (parts[0] || "SOL").toUpperCase(), to: (parts[1] || "USDC").toUpperCase(), amount: amount ?? 0, program: "jupiter" },
+      reason: "Swap request — route through Jupiter v2. Live execution requires SENTINEL_LIVE=true.",
+      params: {
+        from: (parts[0] || "SOL").toUpperCase(),
+        to: (parts[1] || "USDC").toUpperCase(),
+        amount: amount ?? 0,
+        program: "jupiter",
+      },
       estimatedRisk: "high",
     });
   } else {
