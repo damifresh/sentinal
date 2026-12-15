@@ -1,0 +1,8 @@
+services:
+  sentinel-demo:
+    build: .
+    container_name: sentinel-demo
+    environment:
+      - SENTINEL_MODE=devnet
+    # Terminal demo: prints the demo and exits. No ports, no secrets.
+    command: ["npm", "run", "demo"]

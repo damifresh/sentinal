@@ -1,0 +1,17 @@
+app = "sentinel-demo"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  # Terminal demo: no public http service is strictly needed.
+  internal_port = 8080
+  [http_service.health_check]
+    path = "/"
+    interval = 15
+    timeout = 5
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

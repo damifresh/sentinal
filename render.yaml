@@ -1,0 +1,14 @@
+# Render manifest for the Sentinel terminal demo.
+# This is a terminal program (prints + exits), not a persistent web service.
+# Point Render at this repo; it runs the start command and you read the demo
+# output from the Render console/logs.
+services:
+  - type: web
+    name: sentinel-demo
+    runtime: node
+    # "npm ci" then run the dry-run demo
+    buildCommand: npm ci
+    startCommand: npm run demo
+    envVars:
+      - key: SENTINEL_MODE
+        value: devnet
