@@ -9,21 +9,25 @@ import { config } from "./config.ts";
 //
 // The --live flag actually executes the devnet swap if SENTINEL_LIVE=true.
 // Without it, all scenarios run in dry-run (no execution).
+//
+// Note: the transfer demo sends to the wallet itself (a valid on-chain
+// address) so it appears as a real confirmed tx on the explorer. In
+// production, the destination would be a different wallet.
 // ---------------------------------------------------------------------------
 
 const DRY_SCENARIOS = [
   "Show my portfolio",
   "What's the price of SOL?",
   "Swap 0.1 SOL to USDC",
-  "Send 0.1 SOL to 11111111111111111111111111111111",
-  "Send 100 SOL to 11111111111111111111111111111111", // blocked by policy (per-tx cap)
+  "Send 0.1 SOL to 11111111111111111111111111111111", // dry-run: just shows policy decision
+  "Send 100 SOL to 11111111111111111111111111111111", // blocked by policy
 ];
 
 const LIVE_SCENARIOS = [
   "Show my portfolio",                        // read-only, always allowed
   "What's the price of SOL?",                 // Jupiter v2 live quote
-  "Swap 0.01 SOL to USDC",                    // REAL devnet swap (if funded)
-  "Send 0.01 SOL to 11111111111111111111111111111111",  // policy: allowed, needs confirm (auto-yes in demo)
+  "Swap 0.01 SOL to USDC",                    // REAL devnet swap
+  "Send 0.001 SOL to HgXsyyvWN3hnpH1b98Zi35PZi7vzZpZc76v9LVioJVR5", // self-transfer (valid address)
   "Send 100 SOL to 11111111111111111111111111111111",   // BLOCKED by policy
 ];
 
